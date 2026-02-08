@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>單字大師 V8.0 - 專業旗艦版</title>
+    <style>
+        :root {
+            --primary: #4834d4;
+            --secondary: #686de0;
+            --red: #eb4d4b;
+            --yellow: #f9ca24;
+            --green: #6ab04c;
+            --dark: #130f40;
+            --bg: #f6f9fc;
+            --white: #ffffff;
+        }
+
+        * { box-sizing: border-box; transition: all 0.3s ease; }
+        body { font-family: 'Inter', 'Segoe UI', 'Microsoft JhengHei', sans-serif; background: var(--bg); margin: 0; color: var(--dark); line-height: 1.6; }
+
+        /* 導覽列美化 */
+        nav { background: var(--white); padding: 15px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        nav button { background: transparent; border: 1px solid #eee; color: var(--dark); padding: 10px 16px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; }
+        nav button:hover { background: #f0f0f0; }
+        nav button.active { background: var(--primary); color: white; border-color: var(--primary); box-shadow: 0 4px 12px rgba(72, 52, 212, 0.3); }
+
+        .container { max-width: 800px; margin: 20px auto; padding: 0 20px; padding-bottom: 50px; }
+        .card { background: var(--white); padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid rgba(0,0,0,0.02); }
+
+        /* 統計儀表板 */
+        .dashboard { display: flex; gap: 15px; margin-bottom: 20px; }
+        .stat-box { flex: 1; padding: 15px; border-radius: 15px; text-align: center; color: white; font-weight: bold; position: relative; overflow: hidden; }
+        .stat-box span { display: block; font-size: 24px; margin-top: 5px; }
+
+        /* 輸入區域 */
+        input, textarea, select { width: 100%; padding: 12px; border: 2px solid #edf2f7; border-radius: 12px; font-size: 16px; margin-bottom: 10px; outline: none; }
+        input:focus, textarea:focus { border-color: var(--primary); background: #fcfdff; }
+        .action-btn { width: 100%; padding: 14px; border-radius: 12px; border: none; cursor: pointer; font-size: 16px; font-weight: bold; color: white; background: var(--primary); }
+        .action-btn:hover { filter: brightness(1.1); transform: translateY(-2px); }
+
+        /* 單字清單項目 */
+        .vocab-item { background: var(--white); padding: 18px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-radius: 15px; border-left: 8px solid var(--red); box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
+        .vocab-item.status-0 { border-left-color: var(--red); }
+        .vocab-item.status-1 { border-left-color: var(--yellow); }
+        .vocab-item.status-2 { border-left-color: var(--green); }
+        .vocab-info b { font-size: 18px; color: var(--primary); }
+        .vocab-btns { display: flex; gap: 8px; }
+        .btn-small { padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; font-size: 12px; font-weight: bold; }
+
+        /* 3D 翻轉閃卡 */
+        .flashcard-scene { width: 100%; max-width: 350px; height: 220px; margin: 40px auto; perspective: 1000px; }
+        .flashcard { width: 100%; height: 100%; position: relative; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-style: preserve-3d; cursor: pointer; }
+        .flashcard.is-flipped { transform: rotateY(180deg); }
+        .flashcard-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 20px; border: 4px solid var(--primary); background: white; padding: 20px; text-align: center; }
+        .flashcard-back { transform: rotateY(180deg); background: #f8faff; }
+
+        /* 5x5 網格 */
+        .grid-5x5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 20px 0; }
+        .memory-card { aspect-ratio: 1/1; background: var(--secondary); border-radius: 10px; cursor: pointer; position: relative; transform-style: preserve-3d; transition: 0.5s; }
+        .memory-card.flipped { transform: rotateY(180deg); }
+        .memory-card.matched { opacity: 0; visibility: hidden; pointer-events: none; }
+        .m-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: bold; padding: 5px; text-align: center; }
+        .m-back { background: white; color: var(--dark); transform: rotateY(180deg); border: 2px solid var(--secondary); font-size: 12px; }
+
+        /* 編輯彈窗 (Modal) */
+        #edit-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 2000; }
+        .modal-content { background: white; padding: 30px; border-radius: 20px; width: 90%; max-width: 500px; }
+
+        .hidden { display: none !important; }
+        .quiz-ui { text-align: center; }
+        .large-word { font-size: 36px; font-weight: 800; color: var(--primary); margin: 15px 0; }
+    </style>
+</head>
+<body>
+
+<nav>
+    <button onclick="changeMode('manage')" id="nav-manage" class="active">⚙️ 管理/自訂</button>
+    <button onclick="changeMode('mode3')" id="nav-mode3">⚡ 翻轉閃卡</button>
+    <button onclick="changeMode('mode5')" id="nav-mode5">🧩 5x5記憶</button>
+    <button onclick="changeMode('mode1')" id="nav-mode1">✍️ 拼字</button>
+    <button onclick="changeMode('mode2')" id="nav-mode2">❓ 選擇</button>
+    <button onclick="changeMode('list')" id="nav-list">📋 複習清單</button>
+</nav>
+
+<div class="container">
+    
+    <div class="dashboard">
+        <div class="stat-box" style="background:var(--red)">不熟<span id="stat-0">0</span></div>
+        <div class="stat-box" style="background:var(--yellow); color: #856404;">半熟<span id="stat-1">0</span></div>
+        <div class="stat-box" style="background:var(--green)">掌握<span id="stat-2">0</span></div>
+    </div>
+
+    <div id="range-box" class="card hidden" style="background: #eef2ff; border: none;">
+        <label style="font-weight: bold; color: var(--primary);">🎯 練習範圍設定：</label>
+        <select id="quiz-range" onchange="resetCurrentMode()" style="margin-top: 10px;">
+            <option value="all">全部單字庫</option>
+            <option value="red">🔴 僅限「不熟」</option>
+            <option value="yellow">🟡 僅限「半熟」</option>
+            <option value="not-green">❌ 排除「已掌握」</option>
+        </select>
+    </div>
+
+    <div id="view-manage" class="view card">
+        <h3 style="margin-top:0">➕ 加入新單字</h3>
+        <input type="text" id="in-word" placeholder="英文單字 (例如: Innovative)">
+        <input type="text" id="in-trans" placeholder="中文翻譯 (例如: 創新的)">
+        <textarea id="in-sent" placeholder="例句 (例如: We need innovative ideas.)" rows="2"></textarea>
+        <button class="action-btn" onclick="addVocab()">加入庫存</button>
+
+        <hr style="margin:30px 0; border: none; border-top: 1px solid #eee;">
+
+        <div class="manage-header">
+            <h3 style="display:inline-block">🗂️ 我的單字庫 (<span id="total-count">0</span>)</h3>
+            <select id="manage-filter" onchange="renderManage()" style="width: auto; float: right; padding: 5px;">
+                <option value="all">全部狀態</option>
+                <option value="0">🔴 不熟</option>
+                <option value="1">🟡 半熟</option>
+                <option value="2">🟢 掌握</option>
+            </select>
+        </div>
+        <div id="manage-list" style="clear:both; margin-top:20px;"></div>
+    </div>
+
+    <div id="view-mode3" class="view card hidden quiz-ui">
+        <h3>⚡ 3D 翻轉閃卡</h3>
+        <div class="flashcard-scene">
+            <div class="flashcard" id="m3-card" onclick="this.classList.toggle('is-flipped')">
+                <div class="flashcard-face">
+                    <small style="color:#aaa">點擊翻轉</small>
+                    <div id="m3-cn" class="large-word">載入中...</div>
+                </div>
+                <div class="flashcard-face flashcard-back">
+                    <div id="m3-en" class="large-word">Answer</div>
+                    <div id="m3-sent" style="color:#666; font-size:14px;">Sentence</div>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex; gap:15px; max-width:400px; margin:0 auto;">
+            <button onclick="m3Judge(false)" style="background:var(--red); flex:1" class="action-btn">記不住</button>
+            <button onclick="m3Judge(true)" style="background:var(--green); flex:1" class="action-btn">我會了</button>
+        </div>
+    </div>
+
+    <div id="view-mode5" class="view card hidden quiz-ui">
+        <h3 style="margin-top:0">🧩 5x5 記憶配對</h3>
+        <div id="m5-grid" class="grid-5x5"></div>
+        <button class="action-btn" style="background:var(--secondary)" onclick="initM5()">重新洗牌</button>
+    </div>
+
+    <div id="view-mode1" class="view card hidden quiz-ui">
+        <div id="m1-display" class="large-word"></div>
+        <p id="m1-hint" style="color:#666"></p>
+        <input type="text" id="m1-input" style="text-align:center; font-size:24px;" onkeyup="checkM1(event)" placeholder="輸入英文單字並按Enter">
+    </div>
+
+    <div id="view-mode2" class="view card hidden quiz-ui">
+        <div id="m2-q" class="large-word"></div>
+        <div id="m2-opts" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px;"></div>
+    </div>
+
+    <div id="view-list" class="view card hidden">
+        <div id="paged-list"></div>
+        <div style="text-align:center; margin-top:20px; display:flex; justify-content:center; align-items:center; gap:20px;">
+            <button class="btn-small" onclick="movePage(-1)" style="background:#eee">◀ 上一頁</button>
+            <span id="page-info" style="font-weight:bold"></span>
+            <button class="btn-small" onclick="movePage(1)" style="background:#eee">下一頁 ▶</button>
+        </div>
+    </div>
+
+    <div class="card" style="background:#130f40; color:white; padding:20px; border-radius:15px;">
+        <h4 style="margin-top:0">💾 數據傳輸</h4>
+        <div style="display:flex; gap:10px;">
+            <button class="btn-small" style="background:rgba(255,255,255,0.2); color:white; flex:1;" onclick="exportData()">📤 導出數據</button>
+            <button class="btn-small" style="background:rgba(255,255,255,0.2); color:white; flex:1;" onclick="importData()">📥 匯入數據</button>
+        </div>
+        <textarea id="data-area" style="margin-top:10px; height:40px; background:rgba(0,0,0,0.3); border:none; color:#ccc; font-size:10px;" placeholder="數據 JSON"></textarea>
+    </div>
+</div>
+
+<div id="edit-modal" class="hidden">
+    <div class="modal-content">
+        <h3 style="margin-top:0">✏️ 編輯單字內容</h3>
+        <label>英文單字</label>
+        <input type="text" id="ed-word">
+        <label>中文翻譯</label>
+        <input type="text" id="ed-trans">
+        <label>例句內容</label>
+        <textarea id="ed-sent" rows="3"></textarea>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+            <button class="action-btn" style="background:#ccc; flex:1;" onclick="closeModal()">取消</button>
+            <button class="action-btn" style="flex:2;" onclick="saveEdit()">儲存修改</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let vocabs = JSON.parse(localStorage.getItem('vocab_v8_data')) || [];
+    let currentPage = 0;
+    let currItem = null;
+    let editingId = null;
+    let flippedCards = [];
+
+    function save() {
+        localStorage.setItem('vocab_v8_data', JSON.stringify(vocabs));
+        updateStats();
+        if(document.querySelector('#nav-manage.active')) renderManage();
+    }
+
+    function updateStats() {
+        const s0 = vocabs.filter(v=>v.status===0).length;
+        const s1 = vocabs.filter(v=>v.status===1).length;
+        const s2 = vocabs.filter(v=>v.status===2).length;
+        document.getElementById('stat-0').innerText = s0;
+        document.getElementById('stat-1').innerText = s1;
+        document.getElementById('stat-2').innerText = s2;
+        document.getElementById('total-count').innerText = vocabs.length;
+    }
+
+    // --- 修改功能邏輯 ---
+    function openEdit(id) {
+        const item = vocabs.find(v => v.id === id);
+        if(!item) return;
+        editingId = id;
+        document.getElementById('ed-word').value = item.word;
+        document.getElementById('ed-trans').value = item.trans;
+        document.getElementById('ed-sent').value = item.sentence || '';
+        document.getElementById('edit-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+        document.getElementById('edit-modal').classList.add('hidden');
+        editingId = null;
+    }
+
+    function saveEdit() {
+        const item = vocabs.find(v => v.id === editingId);
+        if(item) {
+            item.word = document.getElementById('ed-word').value.trim();
+            item.trans = document.getElementById('ed-trans').value.trim();
+            item.sentence = document.getElementById('ed-sent').value.trim();
+            save();
+            closeModal();
+        }
+    }
+
+    function addVocab() {
+        const w = document.getElementById('in-word').value.trim();
+        const t = document.getElementById('in-trans').value.trim();
+        const s = document.getElementById('in-sent').value.trim();
+        if(!w || !t) return alert("請輸入單字與翻譯！");
+        vocabs.push({ id: Date.now(), word: w, trans: t, sentence: s, status: 0 });
+        document.getElementById('in-word').value=''; document.getElementById('in-trans').value=''; document.getElementById('in-sent').value='';
+        save();
+    }
+
+    function cycleStatus(id) {
+        const item = vocabs.find(v => v.id === id);
+        item.status = (item.status + 1) % 3;
+        save();
+    }
+
+    // --- UI 切換邏輯 ---
+    function changeMode(m) {
+        document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.getElementById('view-'+m).classList.remove('hidden');
+        document.getElementById('nav-'+m).classList.add('active');
+        document.getElementById('range-box').classList.toggle('hidden', m === 'manage' || m === 'list');
+        resetCurrentMode();
+    }
+
+    function resetCurrentMode() {
+        const mode = document.querySelector('nav button.active').id;
+        if(mode === 'nav-mode3') initM3();
+        if(mode === 'nav-mode5') initM5();
+        if(mode === 'nav-mode1') initM1();
+        if(mode === 'nav-mode2') initM2();
+        if(mode === 'nav-list') renderList();
+        if(mode === 'nav-manage') renderManage();
+    }
+
+    // --- 測驗功能 (維持 V7.0 優質邏輯) ---
+    function getPool() {
+        const r = document.getElementById('quiz-range').value;
+        if(r==='red') return vocabs.filter(v=>v.status===0);
+        if(r==='yellow') return vocabs.filter(v=>v.status===1);
+        if(r==='not-green') return vocabs.filter(v=>v.status!==2);
+        return vocabs;
+    }
+
+    function initM3() {
+        const pool = getPool();
+        if(pool.length === 0) { document.getElementById('m3-cn').innerText = "空空如也"; return; }
+        currItem = pool[Math.floor(Math.random()*pool.length)];
+        document.getElementById('m3-card').classList.remove('is-flipped');
+        document.getElementById('m3-cn').innerText = currItem.trans;
+        document.getElementById('m3-en').innerText = currItem.word;
+        document.getElementById('m3-sent').innerText = currItem.sentence || "尚未添加例句";
+    }
+
+    function m3Judge(win) {
+        if(!win) { currItem.status = 0; }
+        else if(currItem.status === 0) { currItem.status = 1; }
+        save(); initM3();
+    }
+
+    function initM5() {
+        const pool = getPool();
+        if(pool.length < 12) return alert("單字量不足以開啟 5x5！");
+        let selected = [...pool].sort(() => 0.5 - Math.random()).slice(0, 12);
+        let cards = [];
+        selected.forEach(s => {
+            cards.push({ txt: s.word, id: s.id });
+            cards.push({ txt: s.trans, id: s.id });
+        });
+        cards.push({ txt: '🎁 幸運', id: 'lucky' });
+        cards.sort(() => 0.5 - Math.random());
+        const grid = document.getElementById('m5-grid');
+        grid.innerHTML = '';
+        cards.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'memory-card';
+            div.innerHTML = `<div class="m-face" style="background:var(--secondary); color:white">?</div><div class="m-face m-back">${c.txt}</div>`;
+            div.onclick = () => {
+                if(div.classList.contains('flipped') || flippedCards.length >= 2) return;
+                div.classList.add('flipped');
+                if(c.id === 'lucky') {
+                    setTimeout(() => { div.classList.add('matched'); }, 600); return;
+                }
+                flippedCards.push({ dom: div, data: c });
+                if(flippedCards.length === 2) {
+                    if(flippedCards[0].data.id === flippedCards[1].data.id) {
+                        setTimeout(() => { flippedCards.forEach(f => f.dom.classList.add('matched')); flippedCards=[]; }, 600);
+                    } else {
+                        setTimeout(() => { flippedCards.forEach(f => f.dom.classList.remove('flipped')); flippedCards=[]; }, 1000);
+                    }
+                }
+            };
+            grid.appendChild(div);
+        });
+    }
+
+    // --- 管理清單渲染 ---
+    function renderManage() {
+        const filterVal = document.getElementById('manage-filter').value;
+        const list = document.getElementById('manage-list');
+        let filtered = vocabs.slice().reverse();
+        if(filterVal !== 'all') filtered = filtered.filter(v => v.status == filterVal);
+
+        list.innerHTML = filtered.map(v => `
+            <div class="vocab-item status-${v.status}">
+                <div class="vocab-info" onclick="cycleStatus(${v.id})">
+                    <b>${v.word}</b> <small style="margin-left:10px; color:#666">${v.trans}</small>
+                </div>
+                <div class="vocab-btns">
+                    <button class="btn-small" style="background:#eee" onclick="openEdit(${v.id})">✏️ 編輯</button>
+                    <button class="btn-small" style="background:#ffeaa7" onclick="vocabs=vocabs.filter(x=>x.id!==${v.id}); save();">🗑️</button>
+                </div>
+            </div>`).join('');
+    }
+
+    function initM1() {
+        const pool = getPool(); if(pool.length===0) return;
+        currItem = pool[Math.floor(Math.random()*pool.length)];
+        document.getElementById('m1-display').innerText = currItem.word.replace(/[aeiou]/gi, '_');
+        document.getElementById('m1-hint').innerText = "提示："+currItem.trans;
+        document.getElementById('m1-input').value = "";
+    }
+    function checkM1(e) {
+        if(e.key==='Enter') {
+            if(document.getElementById('m1-input').value.toLowerCase().trim()===currItem.word.toLowerCase()) initM1();
+            else { currItem.status=0; save(); alert("正確答案："+currItem.word); initM1(); }
+        }
+    }
+    function initM2() {
+        const pool = getPool(); if(pool.length<1) return;
+        currItem = pool[Math.floor(Math.random()*pool.length)];
+        document.getElementById('m2-q').innerText = currItem.word;
+        const opts = [currItem.trans];
+        while(opts.length<4 && vocabs.length>=4) {
+            let r = vocabs[Math.floor(Math.random()*vocabs.length)].trans;
+            if(!opts.includes(r)) opts.push(r);
+        }
+        opts.sort(()=>0.5-Math.random());
+        const con = document.getElementById('m2-opts'); con.innerHTML='';
+        opts.forEach(o => {
+            const b = document.createElement('button'); b.className='action-btn'; b.innerText=o; b.style.background="white"; b.style.border="2px solid #eee"; b.style.color="#333";
+            b.onclick = () => { if(o===currItem.trans) initM2(); else { currItem.status=0; save(); alert("答錯！單字已標記為不熟"); initM2(); } };
+            con.appendChild(b);
+        });
+    }
+    function renderList() {
+        const con = document.getElementById('paged-list');
+        const items = vocabs.slice(currentPage*10, currentPage*10+10);
+        con.innerHTML = items.map(v => `<div class="vocab-item status-${v.status}" onclick="cycleStatus(${v.id})"><div class="vocab-info"><b>${v.word}</b> <span>${v.trans}</span></div></div>`).join('');
+        document.getElementById('page-info').innerText = `${currentPage+1} / ${Math.ceil(vocabs.length/10)||1}`;
+    }
+    function movePage(d) { currentPage+=d; renderList(); }
+    function exportData() { document.getElementById('data-area').value=JSON.stringify(vocabs); alert('已生成數據代碼，請複製。'); }
+    function importData() { 
+        try { vocabs=JSON.parse(document.getElementById('data-area').value); save(); location.reload(); }
+        catch(e) { alert('數據格式錯誤'); }
+    }
+
+    updateStats();
+    renderManage();
+</script>
+</body>
+</html>
